@@ -627,6 +627,23 @@
         </div>
       </div>
 
+      <!-- Feriados do Setor (preenche FER automaticamente para todos os colaboradores) -->
+      <div class="bg-card border border-sky-500/30 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase text-sky-200">🎉 Feriados (Preenche FER para todos)</span>
+          <span class="text-[10px] text-gray-400">Aplicado automaticamente na escala</span>
+        </div>
+        <div id="set-holidays-list" class="flex flex-wrap gap-1.5"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-[145px_1fr_auto] gap-2">
+          <input id="set-new-holiday-date" type="date"
+            class="bg-surface border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none" />
+          <input id="set-new-holiday-name" type="text" maxlength="40" placeholder="Descrição (opcional, ex.: Natal, Ano Novo)"
+            onkeydown="if(event.key==='Enter')addHoliday()"
+            class="bg-surface border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none" />
+          <button onclick="addHoliday()" class="px-3 py-1.5 rounded-lg bg-sky-400 text-black text-xs font-bold hover:brightness-110">+ Adicionar</button>
+        </div>
+      </div>
+
       <!-- Horários Individuais por Colaborador -->
       <div class="bg-card border border-white/10 rounded-xl p-3.5 space-y-2">
         <div class="text-[11px] font-bold uppercase text-gray-300">Entrada / Saída Padrão por Colaborador</div>
@@ -750,6 +767,7 @@
     let minCoverage = 6;
     let teams = ['A', 'B'];
     let posts = ['Mercearia', 'Bebidas', 'Frios', 'Limpeza', 'Hortifrúti'];
+    let holidays = []; // [{ date: 'YYYY-MM-DD', name: '' }]
 
     // Dados da Escala
     let currentYear = new Date().getFullYear();
@@ -1010,6 +1028,10 @@
       return Boolean(emp && emp.vacationStart && emp.vacationEnd && iso >= emp.vacationStart && iso <= emp.vacationEnd);
     }
 
+    function getHolidayByIso(iso) {
+      return holidays.find(h => h.date === iso) || null;
+    }
+
     function ensureMonthRecord(monthKey, empId) {
       if (!monthsStore[monthKey]) monthsStore[monthKey] = {};
       const [y, m] = monthKey.split('-').map(Number);
@@ -1088,7 +1110,8 @@
         const info = getCellInfo(emp, dObj);
         if (info.code === 'FR') continue;
         hasNonVac = true;
-        if (info.code !== '') { hasAnyScheduled = true; break; }
+        // Feriados pré-cadastrados em meses futuros não tiram o colaborador do estado "Em espera"
+        if (info.code !== '' && info.code !== 'FER') { hasAnyScheduled = true; break; }
       }
       return hasNonVac && !hasAnyScheduled;
     }
@@ -1242,7 +1265,8 @@
             sundayRule: '3x3',
             minCoverage: 6,
             teams: ['A', 'B'],
-            posts: initialPosts
+            posts: initialPosts,
+            holidays: []
           },
           rosterJson: JSON.stringify([]),
           monthsJson: JSON.stringify({}),
@@ -1271,6 +1295,12 @@
       minCoverage = Number.isFinite(Number(cfg.minCoverage)) ? Math.max(0, Number(cfg.minCoverage)) : 6;
       teams = Array.isArray(cfg.teams) && cfg.teams.length ? cfg.teams.map(String) : ['A', 'B'];
       posts = Array.isArray(cfg.posts) ? cfg.posts.map(String) : suggestPostsForSector(currentSectorName);
+      holidays = Array.isArray(cfg.holidays)
+        ? cfg.holidays
+            .filter(h => h && typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.date))
+            .map(h => ({ date: h.date, name: String(h.name || '').trim() }))
+            .sort((a, b) => a.date.localeCompare(b.date))
+        : [];
 
       currentYear = Number.isInteger(data.currentYear) ? data.currentYear : new Date().getFullYear();
       currentMonth = Number.isInteger(data.currentMonth) ? data.currentMonth : new Date().getMonth();
@@ -1321,7 +1351,8 @@
           sundayRule,
           minCoverage,
           teams,
-          posts
+          posts,
+          holidays
         },
         rosterJson: JSON.stringify(roster),
         monthsJson: JSON.stringify(monthsStore),
@@ -1616,8 +1647,12 @@
       periodDays.forEach(dObj => {
         const isSun = dObj.dow === 0;
         const isSat = dObj.dow === 6;
-        const bgCls = isSun ? 'bg-purple/25 text-purple-200 font-bold' : (isSat ? 'bg-white/[0.04] text-gray-200' : '');
-        headDays += `<th class="py-1.5 border-b border-r border-white/10 ${bgCls} ${dObj.inCurrentMonth ? '' : 'outside-month'}">${DAY_NAMES[dObj.dow]}<br><span class="text-white/90">${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span></th>`;
+        const hol = getHolidayByIso(dObj.iso);
+        const bgCls = hol
+          ? 'bg-sky-500/25 text-sky-200 font-bold'
+          : (isSun ? 'bg-purple/25 text-purple-200 font-bold' : (isSat ? 'bg-white/[0.04] text-gray-200' : ''));
+        const holTip = hol ? ` title="Feriado${hol.name ? ': ' + escapeHtml(hol.name) : ''}"` : '';
+        headDays += `<th${holTip} class="py-1.5 border-b border-r border-white/10 ${bgCls} ${dObj.inCurrentMonth ? '' : 'outside-month'}">${DAY_NAMES[dObj.dow]}<br><span class="text-white/90">${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span>${hol ? '<div class="text-[8px] text-sky-300 leading-none mt-0.5">FER</div>' : ''}</th>`;
       });
       headDays += `<th class="px-2 py-1.5 border-b border-r border-white/10">T</th>
         <th class="px-2 py-1.5 border-b border-r border-white/10">Folgas</th>
@@ -2342,6 +2377,7 @@
         const dow = dt.getDay();
         const iso = toIsoDate(y, m, d);
         if (isDateInVacation(emp, iso)) { rec.days[d - 1] = ''; continue; }
+        if (getHolidayByIso(iso)) { rec.days[d - 1] = 'FER'; continue; }
         rec.days[d - 1] = 'T';
         if (dow === 0) {
           const contSun = getContinuousSundayIndex({ year: y, month: m, day: d });
@@ -2416,6 +2452,11 @@
           if (!dObj.inCurrentMonth || isDateInVacation(emp, dObj.iso)) return;
           const idx = dObj.day - 1;
           const cur = rec.days[idx];
+          if (getHolidayByIso(dObj.iso)) {
+            rec.days[idx] = 'FER';
+            rec.exits[idx] = null;
+            return;
+          }
           if (mode === 'redistribute') {
             if (cur === 'FER' || cur === 'BH' || cur === 'A') return;
             rec.days[idx] = 'T';
@@ -2556,6 +2597,16 @@
           ).join('')
         : '<span class="text-xs text-gray-500">Nenhum posto cadastrado.</span>';
 
+      document.getElementById('set-holidays-list').innerHTML = holidays.length
+        ? holidays.map((h, idx) =>
+            `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-100 text-xs font-semibold">
+              <span>${formatIsoBR(h.date)}${h.name ? ` • ${escapeHtml(h.name)}` : ''}</span>
+              <button onclick="reapplyHoliday(${idx})" title="Reaplicar FER para todos neste dia" class="text-[11px] text-neon opacity-80 hover:opacity-100">↻</button>
+              <button onclick="removeHoliday(${idx})" title="Remover feriado" class="opacity-75 hover:opacity-100 text-red-300">×</button>
+            </span>`
+          ).join('')
+        : '<span class="text-xs text-gray-500">Nenhum feriado cadastrado.</span>';
+
       document.getElementById('set-emp-entries').innerHTML = roster.length
         ? roster.map((emp, idx) => `
             <div class="flex items-center justify-between gap-2 bg-surface border border-white/10 rounded-lg px-2.5 py-1.5 text-xs">
@@ -2657,6 +2708,83 @@
       scheduleSave();
       renderSettings();
       render();
+    }
+
+    function applyHolidayDateToAll(dateIso) {
+      const [y, m, d] = dateIso.split('-').map(Number);
+      const mKey = getMonthKey(y, m - 1);
+      const dayIdx = d - 1;
+      let count = 0;
+      roster.forEach(emp => {
+        if (isDateInVacation(emp, dateIso)) return;
+        const rec = ensureMonthRecord(mKey, emp.id);
+        rec.days[dayIdx] = 'FER';
+        rec.exits[dayIdx] = null;
+        count++;
+      });
+      return count;
+    }
+
+    function addHoliday() {
+      const dateInp = document.getElementById('set-new-holiday-date');
+      const nameInp = document.getElementById('set-new-holiday-name');
+      const dateIso = dateInp.value;
+      const name = nameInp.value.trim();
+
+      if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+        showToast('Selecione a data do feriado.', 'warn');
+        return;
+      }
+
+      const existing = holidays.find(h => h.date === dateIso);
+      if (existing) {
+        existing.name = name || existing.name;
+      } else {
+        holidays.push({ date: dateIso, name });
+        holidays.sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      const applied = applyHolidayDateToAll(dateIso);
+      dateInp.value = '';
+      nameInp.value = '';
+      scheduleSave();
+      renderSettings();
+      render();
+      showToast(`Feriado ${formatIsoBR(dateIso)} preenchido (FER) para ${applied} colaborador(es).`, 'ok');
+    }
+
+    function reapplyHoliday(idx) {
+      const hol = holidays[idx];
+      if (!hol) return;
+      const applied = applyHolidayDateToAll(hol.date);
+      scheduleSave();
+      render();
+      showToast(`Feriado ${formatIsoBR(hol.date)} reaplicado para ${applied} colaborador(es).`, 'ok');
+    }
+
+    function removeHoliday(idx) {
+      const hol = holidays[idx];
+      if (!hol) return;
+      holidays.splice(idx, 1);
+
+      const [y, m, d] = hol.date.split('-').map(Number);
+      const mKey = getMonthKey(y, m - 1);
+      const dayIdx = d - 1;
+      const bucket = monthsStore[mKey];
+      if (bucket) {
+        roster.forEach(emp => {
+          const rec = bucket[emp.id];
+          if (!rec || !rec.days || rec.days[dayIdx] !== 'FER') return;
+          // Se o colaborador possui outros dias escalados no mês, volta para Trabalho ('T'); caso contrário volta para Em espera ('')
+          const hasOtherScheduled = rec.days.some((c, i) => i !== dayIdx && c !== '' && c !== 'FER');
+          rec.days[dayIdx] = hasOtherScheduled ? 'T' : '';
+        });
+      }
+
+      scheduleSave();
+      renderSettings();
+      render();
+      showToast(`Feriado ${formatIsoBR(hol.date)} removido.`, 'ok');
     }
 
     async function changeSectorPassword() {
