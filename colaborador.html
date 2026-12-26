@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consulta de Escala — Portal do Colaborador</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#07070B',
+            surface: '#111118',
+            card: '#16161F',
+            neon: '#9CFF00',
+            purple: '#9D00FF',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #07070B;
+      color: #E5E7EB;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+
+    /* Códigos de status (mesma identidade visual do painel gestor, somente leitura) */
+    .code-T       { background: rgba(255,255,255,0.06); color: #E5E7EB; border: 1px solid rgba(255,255,255,0.08); }
+    .code-MP      { background: rgba(20,184,166,0.20); color: #5EEAD4; border: 1px solid rgba(20,184,166,0.50); }
+    .code-DSR     { background: rgba(156,255,0,0.16); color: #9CFF00; border: 1px solid rgba(156,255,0,0.45); }
+    .code-DSR-sun { background: rgba(157,0,255,0.25); color: #E9D5FF; border: 1px solid rgba(157,0,255,0.60); }
+    .code-FER     { background: rgba(56,189,248,0.20); color: #7DD3FC; border: 1px solid rgba(56,189,248,0.50); }
+    .code-BH      { background: rgba(99,102,241,0.24); color: #C7D2FE; border: 1px solid rgba(129,140,248,0.55); }
+    .code-A       { background: rgba(245,158,11,0.20); color: #FCD34D; border: 1px solid rgba(245,158,11,0.50); }
+    .code-FR      { background: rgba(236,72,153,0.22); color: #FBCFE8; border: 1px solid rgba(236,72,153,0.60); }
+    .code-EMPTY   { background: rgba(255,255,255,0.02); color: #6B7280; border: 1px dashed rgba(255,255,255,0.12); }
+
+    .outside-month { opacity: 0.48; }
+    .sticky-name { position: sticky; left: 0; background: #111118; z-index: 10; }
+    .day-cell { min-width: 50px; user-select: none; }
+
+    .today-ring { box-shadow: inset 0 0 0 1.5px #9CFF00; }
+
+    ::-webkit-scrollbar { height: 7px; width: 7px; }
+    ::-webkit-scrollbar-track { background: #111118; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .no-print { display: none !important; }
+      .print-card { background: #fff !important; border: 1px solid #d1d5db !important; color: #000 !important; }
+      .sticky-name { position: static !important; background: #fff !important; color: #000 !important; }
+      .code-T { background: #f3f4f6 !important; color: #111 !important; border-color: #d1d5db !important; }
+      .code-MP { background: #ccfbf1 !important; color: #115e59 !important; }
+      .code-DSR { background: #dcfce7 !important; color: #166534 !important; }
+      .code-DSR-sun { background: #f3e8ff !important; color: #6b21a8 !important; }
+      .code-FER { background: #e0f2fe !important; color: #075985 !important; }
+      .code-BH { background: #e0e7ff !important; color: #3730a3 !important; }
+      .code-A { background: #fef3c7 !important; color: #92400e !important; }
+      .code-FR { background: #fce7f3 !important; color: #9d174d !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-4 md:p-6">
+
+  <!-- Cabeçalho -->
+  <header class="max-w-[1440px] mx-auto mb-4 pb-4 border-b border-white/[0.08] flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <div class="space-y-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-neon/10 text-neon border border-neon/30">Somente Leitura</span>
+        <span id="status-badge" class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-white/5 text-gray-300 border border-white/10">☁️ Conectando...</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+        Consulta de Escala
+        <span id="header-sector-name" class="text-neon font-semibold text-base sm:text-lg ml-1"></span>
+      </h1>
+    </div>
+
+    <!-- Alternância de visualização + Impressão -->
+    <div class="flex flex-wrap items-center gap-2 no-print">
+      <div class="inline-flex bg-surface p-0.5 rounded-xl border border-white/10">
+        <button id="btn-mode-table" onclick="setViewMode('table')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-neon text-black transition">Tabela Simplificada</button>
+        <button id="btn-mode-individual" onclick="setViewMode('individual')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white transition">Minha Escala</button>
+      </div>
+      <button onclick="refreshCurrentSector()" title="Atualizar dados da escala" class="px-3 py-1.5 rounded-xl bg-card border border-white/10 hover:border-neon/50 text-xs text-gray-200 transition">↻ Atualizar</button>
+      <button onclick="window.print()" title="Imprimir ou salvar em PDF" class="px-3 py-1.5 rounded-xl bg-card border border-white/10 hover:border-white/25 text-xs text-gray-200 transition">🖨 Imprimir</button>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto space-y-4">
+
+    <!-- Barra de Seleção (Setor, Mês e Colaborador) -->
+    <section class="bg-surface print-card border border-white/[0.08] rounded-2xl p-3.5 sm:p-4 space-y-3 no-print">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Setor -->
+        <div>
+          <label for="sector-select" class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold mb-1">Setor</label>
+          <select id="sector-select" onchange="onSectorChange(this.value)" class="w-full bg-card border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-neon focus:outline-none">
+            <option value="">Carregando setores...</option>
+          </select>
+        </div>
+
+        <!-- Mês -->
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold mb-1">Mês de Referência</label>
+          <div class="flex items-center bg-card border border-white/15 rounded-xl overflow-hidden">
+            <button onclick="stepMonth(-1)" class="px-3 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-neon transition">◀</button>
+            <div id="month-label" class="flex-1 text-center text-xs sm:text-sm font-semibold text-white capitalize">—</div>
+            <button onclick="stepMonth(1)" class="px-3 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-neon transition">▶</button>
+          </div>
+        </div>
+
+        <!-- Busca por Nome ou Código -->
+        <div>
+          <label for="search-input" class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold mb-1">Buscar Nome ou Código</label>
+          <input id="search-input" type="text" placeholder="Digite seu nome ou código..." oninput="onSearchInput()"
+            class="w-full bg-card border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-gray-500 focus:border-neon focus:outline-none" />
+        </div>
+
+        <!-- Seletor de Colaborador (modo individual) -->
+        <div id="employee-select-wrap" class="opacity-40">
+          <label for="employee-select" class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold mb-1">Colaborador</label>
+          <select id="employee-select" onchange="onEmployeeChange(this.value)" class="w-full bg-card border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-neon focus:outline-none">
+            <option value="">Selecione seu nome...</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Legenda Compacta -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/[0.06] text-[11px]">
+        <span class="text-gray-500 mr-1 font-medium">Legenda:</span>
+        <span class="px-2 py-0.5 rounded code-T">Horário = Trabalho</span>
+        <span class="px-2 py-0.5 rounded code-MP">MP = Meio Período</span>
+        <span class="px-2 py-0.5 rounded code-DSR">DSR = Folga</span>
+        <span class="px-2 py-0.5 rounded code-DSR-sun">DSR (Dom)</span>
+        <span class="px-2 py-0.5 rounded code-FER">FER = Feriado</span>
+        <span class="px-2 py-0.5 rounded code-BH">BH = Folga BH</span>
+        <span class="px-2 py-0.5 rounded code-A">A = Atestado</span>
+        <span class="px-2 py-0.5 rounded code-FR">FÉRIAS</span>
+        <span class="px-2 py-0.5 rounded code-EMPTY">— Em espera</span>
+      </div>
+    </section>
+
+    <!-- Estado de Carregamento / Erro -->
+    <div id="state-banner" class="hidden bg-surface border border-white/10 rounded-2xl p-8 text-center text-sm text-gray-300"></div>
+
+    <!-- MODO 1: MINHA ESCALA (INDIVIDUAL) -->
+    <section id="view-individual" class="hidden space-y-4">
+      <!-- Card Resumo do Colaborador -->
+      <div id="ind-header-card" class="bg-surface print-card border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="ind-code-badge" class="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[11px] font-semibold text-gray-300"></span>
+            <span id="ind-team-badge" class="px-2 py-0.5 rounded-md bg-purple/20 border border-purple/40 text-[11px] font-semibold text-purple-200"></span>
+            <span id="ind-post-badge" class="hidden px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/40 text-[11px] font-semibold text-sky-200"></span>
+          </div>
+          <h2 id="ind-name" class="text-xl font-bold text-white">—</h2>
+          <p id="ind-shift-info" class="text-xs text-gray-400">—</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 sm:min-w-[290px]">
+          <div class="bg-card print-card border border-white/10 rounded-xl px-3 py-2 text-center">
+            <div class="text-[10px] text-gray-400 uppercase font-semibold">Trabalho</div>
+            <div id="ind-stat-work" class="text-lg font-bold text-white mt-0.5">0</div>
+          </div>
+          <div class="bg-card print-card border border-white/10 rounded-xl px-3 py-2 text-center">
+            <div class="text-[10px] text-gray-400 uppercase font-semibold">Folgas</div>
+            <div id="ind-stat-off" class="text-lg font-bold text-neon mt-0.5">0</div>
+          </div>
+          <div class="bg-card print-card border border-white/10 rounded-xl px-3 py-2 text-center">
+            <div class="text-[10px] text-gray-400 uppercase font-semibold">Dom. Folga</div>
+            <div id="ind-stat-sun" class="text-lg font-bold text-purple-300 mt-0.5">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aviso de Férias ou Em Espera -->
+      <div id="ind-notice" class="hidden rounded-xl px-4 py-2.5 text-xs font-medium border"></div>
+
+      <!-- Calendário Mensal Individual (Seg a Dom) -->
+      <div class="bg-surface print-card border border-white/10 rounded-2xl p-3 sm:p-4">
+        <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[11px] font-bold uppercase text-gray-400 mb-2">
+          <div>Seg</div>
+          <div>Ter</div>
+          <div>Qua</div>
+          <div>Qui</div>
+          <div>Sex</div>
+          <div>Sáb</div>
+          <div class="text-purple-300">Dom</div>
+        </div>
+        <div id="ind-calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
+      </div>
+    </section>
+
+    <!-- MODO 2: TABELA SIMPLIFICADA (SOMENTE NOMES E DIAS — SOMENTE LEITURA) -->
+    <section id="view-table" class="hidden">
+      <div class="bg-surface print-card border border-white/10 rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead id="simple-head"></thead>
+            <tbody id="simple-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-gray-500 pt-2 pb-4 no-print">
+      Visualização exclusiva para consulta • Alterações são realizadas apenas pelo gestor do setor.
+    </footer>
+  </main>
+
+  <!-- Conexão Somente Leitura com o Firebase Realtime Database -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getDatabase, ref, get } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA0tMLlC1B5KCjWbSVwnR1xVkv1UCo37cs",
+      authDomain: "escalas-d9186.firebaseapp.com",
+      databaseURL: "https://escalas-d9186-default-rtdb.firebaseio.com",
+      projectId: "escalas-d9186",
+      storageBucket: "escalas-d9186.firebasestorage.app",
+      messagingSenderId: "541203696650",
+      appId: "1:541203696650:web:c5da6618804923d9f223f3",
+      measurementId: "G-5C9VJ364QE"
+    };
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+
+      window.fbReader = {
+        async listSectors() {
+          const snap = await get(ref(db, 'sectors'));
+          if (!snap.exists()) return [];
+          const val = snap.val() || {};
+          return Object.entries(val).map(([id, data]) => ({
+            id,
+            name: (data && data.name) ? String(data.name) : id
+          })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        },
+        async getSector(id) {
+          const snap = await get(ref(db, `sectors/${id}`));
+          return snap.exists() ? snap.val() : null;
+        }
+      };
+      window.fbReaderReady = true;
+    } catch (err) {
+      window.fbReaderError = err && err.message ? err.message : String(err);
+    }
+
+    if (typeof window.onReaderReady === 'function') {
+      window.onReaderReady();
+    }
+  </script>
+
+  <!-- Lógica de Consulta (Somente Leitura) -->
+  <script>
+    const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const MONTH_NAMES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+    let viewMode = 'table'; // 'table' | 'individual'
+    let sectorsList = [];
+    let currentSectorId = '';
+    let sectorName = '';
+    let weeklyHours = 42;
+    let breakTime = '02:00';
+    let currentYear = new Date().getFullYear();
+    let currentMonth = new Date().getMonth();
+    let periodDays = [];
+    let roster = [];
+    let monthsStore = {};
+    let selectedEmpId = '';
+
+    // =========================================================================
+    // UTILITÁRIOS DE DATA, HORÁRIO E CÓDIGOS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getMonthKey(y, m) {
+      return `${y}-${String(m + 1).padStart(2, '0')}`;
+    }
+
+    function toIsoDate(y, m, d) {
+      return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function formatIsoBR(iso) {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function getTodayIso() {
+      const now = new Date();
+      return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+
+    function buildPeriodDays(y, m) {
+      const first = new Date(y, m, 1);
+      const last = new Date(y, m + 1, 0);
+      const firstOffset = (first.getDay() + 6) % 7; // Segunda = 0
+      const startDate = new Date(y, m, 1 - firstOffset);
+      const lastDow = last.getDay();
+      const endOffset = lastDow === 0 ? 0 : (7 - lastDow);
+      const endDate = new Date(y, m + 1, endOffset);
+
+      const list = [];
+      const cur = new Date(startDate);
+      while (cur <= endDate) {
+        const cy = cur.getFullYear();
+        const cm = cur.getMonth();
+        const cd = cur.getDate();
+        list.push({
+          year: cy,
+          month: cm,
+          day: cd,
+          dow: cur.getDay(),
+          iso: toIsoDate(cy, cm, cd),
+          shortDate: `${String(cd).padStart(2, '0')}/${String(cm + 1).padStart(2, '0')}`,
+          monthKey: getMonthKey(cy, cm),
+          inCurrentMonth: cy === y && cm === m
+        });
+        cur.setDate(cur.getDate() + 1);
+      }
+      return list;
+    }
+
+    function timeToMinutes(t) {
+      const [h, m] = String(t || '00:00').split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function minutesToTime(total) {
+      const norm = ((total % 1440) + 1440) % 1440;
+      return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`;
+    }
+
+    function dailyMinutes() {
+      return Math.round((weeklyHours * 60) / 5);
+    }
+
+    function calcExitTime(entry) {
+      return minutesToTime(timeToMinutes(entry) + dailyMinutes() + timeToMinutes(breakTime));
+    }
+
+    function normalizeCode(c) {
+      if (c === '' || c === null || c === undefined) return '';
+      if (c === 'F' || c === 'FD') return 'DSR';
+      if (c === 'FE' || c === 'FT' || c === 'FTM' || c === 'FC') return 'FER';
+      if (['T', 'MP', 'DSR', 'FER', 'BH', 'A'].includes(c)) return c;
+      return '';
+    }
+
+    function isWorkCode(c) { return c === 'T' || c === 'MP'; }
+    function isOffCode(c) { return c === 'DSR' || c === 'FER' || c === 'BH'; }
+
+    function isDateInVacation(emp, iso) {
+      return Boolean(emp && emp.vacationStart && emp.vacationEnd && iso >= emp.vacationStart && iso <= emp.vacationEnd);
+    }
+
+    function getDayDataForEmployee(emp, dObj) {
+      if (isDateInVacation(emp, dObj.iso)) {
+        return { code: 'FR', entry: '', exit: '' };
+      }
+      const bucket = monthsStore[dObj.monthKey];
+      const rec = bucket && bucket[emp.id];
+      const idx = dObj.day - 1;
+      let code = '';
+      let customEntry = null;
+      let customExit = null;
+      if (rec) {
+        if (Array.isArray(rec.days) && rec.days[idx] !== undefined) code = normalizeCode(rec.days[idx]);
+        if (Array.isArray(rec.entries) && rec.entries[idx]) customEntry = rec.entries[idx];
+        if (Array.isArray(rec.exits) && rec.exits[idx]) customExit = rec.exits[idx];
+      }
+      const entry = customEntry || emp.entry || '13:00';
+      let exit = '';
+      if (code === 'T') {
+        exit = customExit || calcExitTime(entry);
+      } else if (code === 'MP') {
+        exit = customExit || minutesToTime(timeToMinutes(entry) + 240);
+      }
+      return { code, entry, exit, hasCustomExit: Boolean(customExit) };
+    }
+
+    function isWaitingInCurrentMonth(emp) {
+      let hasNonVac = false;
+      let hasScheduled = false;
+      for (let i = 0; i < periodDays.length; i++) {
+        if (!periodDays[i].inCurrentMonth) continue;
+        const { code } = getDayDataForEmployee(emp, periodDays[i]);
+        if (code === 'FR') continue;
+        hasNonVac = true;
+        if (code !== '') { hasScheduled = true; break; }
+      }
+      return hasNonVac && !hasScheduled;
+    }
+
+    function getStatusFriendlyLabel(code, isSun) {
+      switch (code) {
+        case 'T':   return 'Trabalho';
+        case 'MP':  return 'Meio Período';
+        case 'DSR': return isSun ? 'Folga Domingo' : 'Folga (DSR)';
+        case 'FER': return 'Feriado';
+        case 'BH':  return 'Folga BH';
+        case 'A':   return 'Atestado';
+        case 'FR':  return 'Férias';
+        default:    return 'Em espera';
+      }
+    }
+
+    // =========================================================================
+    // CARREGAMENTO DO FIREBASE
+    // =========================================================================
+    function setStatusBadge(text, tone = 'neutral') {
+      const el = document.getElementById('status-badge');
+      const map = {
+        ok:      'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+        loading: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+        error:   'bg-red-500/15 text-red-300 border-red-400/40',
+        neutral: 'bg-white/5 text-gray-300 border-white/10'
+      };
+      el.className = `px-2 py-0.5 text-[10px] font-medium rounded-full border ${map[tone] || map.neutral}`;
+      el.textContent = text;
+    }
+
+    function showBanner(html) {
+      const banner = document.getElementById('state-banner');
+      banner.innerHTML = html;
+      banner.classList.remove('hidden');
+      document.getElementById('view-individual').classList.add('hidden');
+      document.getElementById('view-table').classList.add('hidden');
+    }
+
+    function hideBanner() {
+      document.getElementById('state-banner').classList.add('hidden');
+    }
+
+    async function initPortal() {
+      if (!window.fbReader) {
+        setStatusBadge('⚠️ Sem conexão', 'error');
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Erro ao conectar ao banco de dados</div><div class="text-xs text-gray-400">${escapeHtml(window.fbReaderError || 'Verifique sua conexão com a internet.')}</div>`);
+        return;
+      }
+
+      setStatusBadge('⏳ Carregando...', 'loading');
+      showBanner('Carregando setores disponíveis...');
+
+      try {
+        sectorsList = await window.fbReader.listSectors();
+        const sel = document.getElementById('sector-select');
+        if (sectorsList.length === 0) {
+          sel.innerHTML = '<option value="">Nenhum setor cadastrado</option>';
+          setStatusBadge('☁️ Conectado', 'ok');
+          showBanner('Nenhum setor foi publicado pelo gestor ainda.');
+          return;
+        }
+
+        sel.innerHTML = sectorsList.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+        // Permite abrir diretamente um setor via ?setor=ID na URL
+        const params = new URLSearchParams(window.location.search);
+        const paramSector = params.get('setor');
+        const initialId = (paramSector && sectorsList.some(s => s.id === paramSector)) ? paramSector : sectorsList[0].id;
+        sel.value = initialId;
+        await loadSector(initialId);
+      } catch (err) {
+        setStatusBadge('⚠️ Erro', 'error');
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Não foi possível carregar as escalas</div><div class="text-xs text-gray-400">${escapeHtml(err.message || err)}</div>`);
+      }
+    }
+
+    async function loadSector(id) {
+      if (!id || !window.fbReader) return;
+      currentSectorId = id;
+      setStatusBadge('⏳ Carregando...', 'loading');
+      showBanner('Carregando escala do setor...');
+
+      try {
+        const data = await window.fbReader.getSector(id);
+        if (!data) {
+          showBanner('Setor não encontrado no banco de dados.');
+          return;
+        }
+
+        sectorName = String(data.name || 'Setor').trim();
+        const cfg = data.config || {};
+        weeklyHours = [40, 42].includes(Number(cfg.weeklyHours)) ? Number(cfg.weeklyHours) : 42;
+        breakTime = cfg.breakTime || '02:00';
+        currentYear = Number.isInteger(data.currentYear) ? data.currentYear : new Date().getFullYear();
+        currentMonth = Number.isInteger(data.currentMonth) ? data.currentMonth : new Date().getMonth();
+
+        let parsedRoster = [];
+        try {
+          parsedRoster = typeof data.rosterJson === 'string' ? JSON.parse(data.rosterJson) : (Array.isArray(data.roster) ? data.roster : []);
+        } catch (e) { parsedRoster = []; }
+
+        roster = Array.isArray(parsedRoster)
+          ? parsedRoster.filter(r => r && r.id && r.name).map(r => ({
+              id: String(r.id),
+              code: String(r.code || '').trim(),
+              name: String(r.name).trim(),
+              team: String(r.team || '').trim(),
+              post: String(r.post || '').trim(),
+              entry: String(r.entry || '13:00'),
+              vacationStart: typeof r.vacationStart === 'string' ? r.vacationStart : '',
+              vacationEnd: typeof r.vacationEnd === 'string' ? r.vacationEnd : ''
+            })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+          : [];
+
+        let parsedMonths = {};
+        try {
+          parsedMonths = typeof data.monthsJson === 'string' ? JSON.parse(data.monthsJson) : (data.months || {});
+        } catch (e) { parsedMonths = {}; }
+        monthsStore = (parsedMonths && typeof parsedMonths === 'object') ? parsedMonths : {};
+
+        document.getElementById('header-sector-name').textContent = `• ${sectorName}`;
+        setStatusBadge('☁️ Atualizado', 'ok');
+
+        // Seleciona o primeiro colaborador ou mantém o selecionado se ainda existir
+        if (!roster.some(e => e.id === selectedEmpId)) {
+          selectedEmpId = roster.length ? roster[0].id : '';
+        }
+
+        populateEmployeeSelect();
+        render();
+      } catch (err) {
+        setStatusBadge('⚠️ Erro', 'error');
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Erro ao abrir o setor</div><div class="text-xs text-gray-400">${escapeHtml(err.message || err)}</div>`);
+      }
+    }
+
+    function refreshCurrentSector() {
+      if (currentSectorId) loadSector(currentSectorId);
+      else initPortal();
+    }
+
+    // =========================================================================
+    // FILTROS E NAVEGAÇÃO
+    // =========================================================================
+    function getFilteredRoster() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      if (!q) return roster;
+      return roster.filter(emp =>
+        emp.name.toLowerCase().includes(q) ||
+        (emp.code && emp.code.toLowerCase().includes(q)) ||
+        emp.id.toLowerCase().includes(q)
+      );
+    }
+
+    function populateEmployeeSelect() {
+      const filtered = getFilteredRoster();
+      const sel = document.getElementById('employee-select');
+      if (filtered.length === 0) {
+        sel.innerHTML = '<option value="">Nenhum colaborador encontrado</option>';
+        return;
+      }
+      sel.innerHTML = filtered.map(emp => {
+        const label = emp.code ? `${emp.code} — ${emp.name}` : emp.name;
+        return `<option value="${escapeHtml(emp.id)}">${escapeHtml(label)}</option>`;
+      }).join('');
+
+      if (filtered.some(e => e.id === selectedEmpId)) {
+        sel.value = selectedEmpId;
+      } else {
+        selectedEmpId = filtered[0].id;
+        sel.value = selectedEmpId;
+      }
+    }
+
+    function onSectorChange(id) {
+      document.getElementById('search-input').value = '';
+      selectedEmpId = '';
+      loadSector(id);
+    }
+
+    function onSearchInput() {
+      populateEmployeeSelect();
+      render();
+    }
+
+    function onEmployeeChange(id) {
+      selectedEmpId = id;
+      render();
+    }
+
+    function stepMonth(delta) {
+      const dt = new Date(currentYear, currentMonth + delta, 1);
+      currentYear = dt.getFullYear();
+      currentMonth = dt.getMonth();
+      render();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      const isInd = mode === 'individual';
+      document.getElementById('btn-mode-individual').className = isInd
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-neon text-black transition'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white transition';
+      document.getElementById('btn-mode-table').className = !isInd
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-neon text-black transition'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white transition';
+      document.getElementById('employee-select-wrap').classList.toggle('opacity-40', !isInd);
+      render();
+    }
+
+    function openEmployeeFromTable(empId) {
+      selectedEmpId = empId;
+      populateEmployeeSelect();
+      setViewMode('individual');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO (INDIVIDUAL E TABELA SIMPLIFICADA)
+    // =========================================================================
+    function render() {
+      periodDays = buildPeriodDays(currentYear, currentMonth);
+      document.getElementById('month-label').textContent = `${MONTH_NAMES[currentMonth]} ${currentYear}`;
+
+      if (!currentSectorId) return;
+
+      if (roster.length === 0) {
+        showBanner('Nenhum colaborador cadastrado neste setor.');
+        return;
+      }
+
+      const filtered = getFilteredRoster();
+      if (filtered.length === 0) {
+        showBanner('Nenhum colaborador encontrado com essa busca.');
+        return;
+      }
+
+      hideBanner();
+
+      if (viewMode === 'individual') {
+        document.getElementById('view-individual').classList.remove('hidden');
+        document.getElementById('view-table').classList.add('hidden');
+        const emp = filtered.find(e => e.id === selectedEmpId) || filtered[0];
+        selectedEmpId = emp.id;
+        renderIndividualView(emp);
+      } else {
+        document.getElementById('view-individual').classList.add('hidden');
+        document.getElementById('view-table').classList.remove('hidden');
+        renderSimpleTableView(filtered);
+      }
+    }
+
+    function renderIndividualView(emp) {
+      const todayIso = getTodayIso();
+      const waiting = isWaitingInCurrentMonth(emp);
+
+      document.getElementById('ind-code-badge').textContent = emp.code ? `Cód. ${emp.code}` : emp.id;
+      document.getElementById('ind-team-badge').textContent = emp.team ? `Equipe ${emp.team}` : 'Sem equipe';
+      const postBadge = document.getElementById('ind-post-badge');
+      if (emp.post) {
+        postBadge.textContent = emp.post;
+        postBadge.classList.remove('hidden');
+      } else {
+        postBadge.classList.add('hidden');
+      }
+
+      document.getElementById('ind-name').textContent = emp.name;
+      document.getElementById('ind-shift-info').textContent =
+        `Horário padrão: ${emp.entry} às ${calcExitTime(emp.entry)} (Intervalo ${breakTime})`;
+
+      // Contadores e calendário
+      let workCount = 0, offCount = 0, sunOffCount = 0;
+      let hasVacInMonth = false;
+
+      const cellsHtml = periodDays.map(dObj => {
+        const info = getDayDataForEmployee(emp, dObj);
+        const isSun = dObj.dow === 0;
+        const isToday = dObj.iso === todayIso;
+
+        if (dObj.inCurrentMonth) {
+          if (isWorkCode(info.code)) workCount++;
+          if (isOffCode(info.code)) offCount++;
+          if (isSun && isOffCode(info.code)) sunOffCount++;
+          if (info.code === 'FR') hasVacInMonth = true;
+        }
+
+        const codeCls = info.code === ''
+          ? 'code-EMPTY'
+          : (info.code === 'DSR' && isSun ? 'code-DSR-sun' : `code-${info.code}`);
+
+        let mainText = '—';
+        let subText = 'Em espera';
+        if (info.code === 'T') {
+          mainText = info.entry;
+          subText = `até ${info.exit}`;
+        } else if (info.code === 'MP') {
+          mainText = `MP ${info.entry}`;
+          subText = `até ${info.exit}`;
+        } else if (info.code === 'FR') {
+          mainText = 'FÉRIAS';
+          subText = 'Descanso';
+        } else if (info.code !== '') {
+          mainText = info.code;
+          subText = getStatusFriendlyLabel(info.code, isSun);
+        }
+
+        return `<div class="rounded-xl p-1.5 sm:p-2.5 flex flex-col justify-between min-h-[68px] sm:min-h-[82px] ${codeCls} ${dObj.inCurrentMonth ? '' : 'outside-month'} ${isToday ? 'today-ring' : ''}">
+          <div class="flex items-center justify-between text-[10px] sm:text-xs font-semibold opacity-80">
+            <span>${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span>
+            ${isToday ? '<span class="px-1 rounded bg-neon text-black text-[9px] font-bold">HOJE</span>' : ''}
+          </div>
+          <div class="mt-1">
+            <div class="text-[11px] sm:text-sm font-bold leading-tight truncate">${escapeHtml(mainText)}</div>
+            <div class="text-[9px] sm:text-[10px] opacity-80 leading-tight truncate mt-0.5">${escapeHtml(subText)}</div>
+          </div>
+        </div>`;
+      }).join('');
+
+      document.getElementById('ind-stat-work').textContent = waiting ? '—' : workCount;
+      document.getElementById('ind-stat-off').textContent = waiting ? '—' : offCount;
+      document.getElementById('ind-stat-sun').textContent = waiting ? '—' : sunOffCount;
+      document.getElementById('ind-calendar-grid').innerHTML = cellsHtml;
+
+      const noticeEl = document.getElementById('ind-notice');
+      if (waiting) {
+        noticeEl.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-amber-500/10 border-amber-400/35 text-amber-200';
+        noticeEl.textContent = `⏳ Sua escala de ${MONTH_NAMES[currentMonth]} ainda está em preparação pelo gestor.`;
+        noticeEl.classList.remove('hidden');
+      } else if (hasVacInMonth && emp.vacationStart && emp.vacationEnd) {
+        noticeEl.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-pink-500/10 border-pink-400/35 text-pink-200';
+        noticeEl.textContent = `🏖 Férias programadas de ${formatIsoBR(emp.vacationStart)} até ${formatIsoBR(emp.vacationEnd)}.`;
+        noticeEl.classList.remove('hidden');
+      } else {
+        noticeEl.classList.add('hidden');
+      }
+    }
+
+    function renderSimpleTableView(list) {
+      const numWeeks = Math.floor(periodDays.length / 7);
+      const todayIso = getTodayIso();
+
+      // Cabeçalho: somente Nome e Dias (agrupados por semana)
+      let headTop = `<tr>
+        <th rowspan="2" class="sticky-name text-left px-3 py-2 border-b border-r border-white/10 min-w-[180px] max-w-[220px] text-gray-200">Colaborador</th>`;
+      for (let w = 0; w < numWeeks; w++) {
+        headTop += `<th colspan="7" class="py-1.5 border-b border-r border-white/10 text-center text-[11px] font-bold ${w % 2 === 0 ? 'text-neon' : 'text-purple-300'}">SEM ${w + 1}</th>`;
+      }
+      headTop += '</tr>';
+
+      let headDays = '<tr class="text-[10px] text-gray-400">';
+      periodDays.forEach(dObj => {
+        const isSun = dObj.dow === 0;
+        const isSat = dObj.dow === 6;
+        const isToday = dObj.iso === todayIso;
+        const bgCls = isSun ? 'bg-purple/25 text-purple-200 font-bold' : (isSat ? 'bg-white/[0.04] text-gray-200' : '');
+        headDays += `<th class="py-1.5 border-b border-r border-white/10 ${bgCls} ${dObj.inCurrentMonth ? '' : 'outside-month'} ${isToday ? 'today-ring' : ''}">
+          ${DAY_NAMES[dObj.dow]}<br><span class="text-white/90">${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span>
+        </th>`;
+      });
+      headDays += '</tr>';
+      document.getElementById('simple-head').innerHTML = headTop + headDays;
+
+      // Corpo: somente Nome + Células dos Dias (sem qualquer controle de edição)
+      const bodyHtml = list.map(emp => {
+        const cells = periodDays.map(dObj => {
+          const info = getDayDataForEmployee(emp, dObj);
+          const isSun = dObj.dow === 0;
+          const isToday = dObj.iso === todayIso;
+          const codeCls = info.code === ''
+            ? 'code-EMPTY'
+            : (info.code === 'DSR' && isSun ? 'code-DSR-sun' : `code-${info.code}`);
+
+          let label = info.code === '' ? '—' : info.code;
+          let sub = '';
+          if (info.code === 'FR') {
+            label = 'FÉRIAS';
+          } else if (info.code === 'T') {
+            label = info.entry;
+            if (info.hasCustomExit) sub = `<div class="text-[9px] opacity-80 leading-none mt-0.5">→${info.exit}</div>`;
+          } else if (info.code === 'MP') {
+            label = 'MP';
+            sub = `<div class="text-[9px] opacity-85 leading-none mt-0.5">${info.entry}</div>`;
+          }
+
+          const tip = info.code === 'T' || info.code === 'MP'
+            ? `${getStatusFriendlyLabel(info.code, isSun)}: ${info.entry} até ${info.exit}`
+            : getStatusFriendlyLabel(info.code, isSun);
+
+          return `<td title="${escapeHtml(tip)}" class="day-cell text-center p-1 border-r border-white/5 ${isSun ? 'bg-purple/10' : ''} ${dObj.inCurrentMonth ? '' : 'outside-month'}">
+            <div class="rounded py-1 px-0.5 font-bold text-[11px] leading-tight ${codeCls} ${isToday ? 'today-ring' : ''}">
+              ${escapeHtml(label)}${sub}
+            </div>
+          </td>`;
+        }).join('');
+
+        return `<tr class="hover:bg-white/[0.03] border-b border-white/5">
+          <td onclick="openEmployeeFromTable('${escapeHtml(emp.id)}')" title="Clique para ver o calendário individual de ${escapeHtml(emp.name)}"
+            class="sticky-name px-3 py-2 border-r border-white/10 font-medium text-white cursor-pointer hover:text-neon min-w-[180px] max-w-[220px]">
+            <div class="truncate">
+              ${emp.code ? `<span class="text-[10px] text-gray-500 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
+            </div>
+          </td>
+          ${cells}
+        </tr>`;
+      }).join('');
+
+      document.getElementById('simple-body').innerHTML = bodyHtml;
+    }
+
+    // Inicialização sincronizada com o módulo Firebase
+    window.onReaderReady = function () {
+      initPortal();
+    };
+    if (window.fbReaderReady || window.fbReaderError) {
+      window.onReaderReady();
+    }
+  </script>
+</body>
+</html>
