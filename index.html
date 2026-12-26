@@ -1083,6 +1083,10 @@
         if (eVal) customEntry = eVal;
         if (xVal) customExit = xVal;
       }
+      // Garante que qualquer dia cadastrado como feriado apareça como FER na escala se a célula estiver vazia
+      if (code === '' && getHolidayByIso(dObj.iso)) {
+        code = 'FER';
+      }
       const entry = customEntry || emp.entry || '13:00';
       const exit = isWorkCode(code) ? (customExit || calcAutoExit(entry, code)) : '';
       return { code, entry, exit, customEntry, customExit };
@@ -1295,12 +1299,13 @@
       minCoverage = Number.isFinite(Number(cfg.minCoverage)) ? Math.max(0, Number(cfg.minCoverage)) : 6;
       teams = Array.isArray(cfg.teams) && cfg.teams.length ? cfg.teams.map(String) : ['A', 'B'];
       posts = Array.isArray(cfg.posts) ? cfg.posts.map(String) : suggestPostsForSector(currentSectorName);
-      holidays = Array.isArray(cfg.holidays)
+      const rawHolidays = Array.isArray(cfg.holidays)
         ? cfg.holidays
-            .filter(h => h && typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.date))
-            .map(h => ({ date: h.date, name: String(h.name || '').trim() }))
-            .sort((a, b) => a.date.localeCompare(b.date))
-        : [];
+        : (cfg.holidays && typeof cfg.holidays === 'object' ? Object.values(cfg.holidays) : []);
+      holidays = rawHolidays
+        .filter(h => h && typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.date))
+        .map(h => ({ date: h.date, name: String(h.name || '').trim() }))
+        .sort((a, b) => a.date.localeCompare(b.date));
 
       currentYear = Number.isInteger(data.currentYear) ? data.currentYear : new Date().getFullYear();
       currentMonth = Number.isInteger(data.currentMonth) ? data.currentMonth : new Date().getMonth();
@@ -2553,6 +2558,10 @@
     // =========================================================================
     function openSettings() {
       closeAllPopovers();
+      const holDateInp = document.getElementById('set-new-holiday-date');
+      if (holDateInp && !holDateInp.value) {
+        holDateInp.value = toIsoDate(currentYear, currentMonth, 1);
+      }
       renderSettings();
       document.getElementById('settings-modal').classList.remove('hidden');
     }
@@ -2600,9 +2609,9 @@
       document.getElementById('set-holidays-list').innerHTML = holidays.length
         ? holidays.map((h, idx) =>
             `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-100 text-xs font-semibold">
-              <span>${formatIsoBR(h.date)}${h.name ? ` • ${escapeHtml(h.name)}` : ''}</span>
-              <button onclick="reapplyHoliday(${idx})" title="Reaplicar FER para todos neste dia" class="text-[11px] text-neon opacity-80 hover:opacity-100">↻</button>
-              <button onclick="removeHoliday(${idx})" title="Remover feriado" class="opacity-75 hover:opacity-100 text-red-300">×</button>
+              <button type="button" onclick="jumpToHolidayMonth('${h.date}')" title="Abrir mês deste feriado na escala" class="hover:text-neon transition">${formatIsoBR(h.date)}${h.name ? ` • ${escapeHtml(h.name)}` : ''}</button>
+              <button type="button" onclick="reapplyHoliday(${idx})" title="Reaplicar FER para todos neste dia" class="text-[11px] text-neon opacity-80 hover:opacity-100">↻</button>
+              <button type="button" onclick="removeHoliday(${idx})" title="Remover feriado" class="opacity-75 hover:opacity-100 text-red-300">×</button>
             </span>`
           ).join('')
         : '<span class="text-xs text-gray-500">Nenhum feriado cadastrado.</span>';
@@ -2736,6 +2745,7 @@
         return;
       }
 
+      const [hy, hm] = dateIso.split('-').map(Number);
       const existing = holidays.find(h => h.date === dateIso);
       if (existing) {
         existing.name = name || existing.name;
@@ -2745,12 +2755,26 @@
       }
 
       const applied = applyHolidayDateToAll(dateIso);
-      dateInp.value = '';
+      // Posiciona a escala no mês do feriado cadastrado para visualização imediata
+      currentYear = hy;
+      currentMonth = hm - 1;
+
+      dateInp.value = toIsoDate(currentYear, currentMonth, 1);
       nameInp.value = '';
       scheduleSave();
       renderSettings();
       render();
-      showToast(`Feriado ${formatIsoBR(dateIso)} preenchido (FER) para ${applied} colaborador(es).`, 'ok');
+      showToast(`Feriado ${formatIsoBR(dateIso)} aplicado (FER) para ${applied} colaborador(es) na escala.`, 'ok');
+    }
+
+    function jumpToHolidayMonth(dateIso) {
+      if (!dateIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return;
+      const [hy, hm] = dateIso.split('-').map(Number);
+      currentYear = hy;
+      currentMonth = hm - 1;
+      closeSettings();
+      render();
+      showToast(`Exibindo ${MONTH_NAMES[currentMonth]} de ${currentYear}.`, 'info');
     }
 
     function reapplyHoliday(idx) {
