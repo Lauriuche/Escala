@@ -121,7 +121,7 @@
         </div>
 
         <!-- Seletor de Colaborador (modo individual) -->
-        <div id="employee-select-wrap" class="opacity-40">
+        <div id="employee-select-wrap">
           <label for="employee-select" class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold mb-1">Colaborador</label>
           <select id="employee-select" onchange="onEmployeeChange(this.value)" class="w-full bg-card border border-white/15 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-neon focus:outline-none">
             <option value="">Selecione seu nome...</option>
@@ -259,9 +259,11 @@
 
   <!-- Lógica de Consulta (Somente Leitura) -->
   <script>
+    const FIREBASE_DB_URL = 'https://escalas-d9186-default-rtdb.firebaseio.com';
     const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     const MONTH_NAMES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
+    let portalInitialized = false;
     let viewMode = 'table'; // 'table' | 'individual'
     let sectorsList = [];
     let currentSectorId = '';
@@ -307,13 +309,13 @@
     }
 
     function buildPeriodDays(y, m) {
-      const first = new Date(y, m, 1);
-      const last = new Date(y, m + 1, 0);
+      const first = new Date(y, m, 1, 12, 0, 0);
+      const last = new Date(y, m + 1, 0, 12, 0, 0);
       const firstOffset = (first.getDay() + 6) % 7; // Segunda = 0
-      const startDate = new Date(y, m, 1 - firstOffset);
+      const startDate = new Date(y, m, 1 - firstOffset, 12, 0, 0);
       const lastDow = last.getDay();
       const endOffset = lastDow === 0 ? 0 : (7 - lastDow);
-      const endDate = new Date(y, m + 1, endOffset);
+      const endDate = new Date(y, m + 1, endOffset, 12, 0, 0);
 
       const list = [];
       const cur = new Date(startDate);
@@ -374,15 +376,21 @@
         return { code: 'FR', entry: '', exit: '' };
       }
       const bucket = monthsStore[dObj.monthKey];
-      const rec = bucket && bucket[emp.id];
+      let rec = null;
+      if (Array.isArray(bucket)) {
+        rec = bucket.find(item => item && String(item.id) === String(emp.id)) || null;
+      } else if (bucket && typeof bucket === 'object') {
+        rec = bucket[emp.id] || null;
+      }
+
       const idx = dObj.day - 1;
       let code = '';
       let customEntry = null;
       let customExit = null;
-      if (rec) {
-        if (Array.isArray(rec.days) && rec.days[idx] !== undefined) code = normalizeCode(rec.days[idx]);
-        if (Array.isArray(rec.entries) && rec.entries[idx]) customEntry = rec.entries[idx];
-        if (Array.isArray(rec.exits) && rec.exits[idx]) customExit = rec.exits[idx];
+      if (rec && typeof rec === 'object') {
+        if (rec.days && rec.days[idx] !== undefined && rec.days[idx] !== null) code = normalizeCode(rec.days[idx]);
+        if (rec.entries && rec.entries[idx]) customEntry = String(rec.entries[idx]);
+        if (rec.exits && rec.exits[idx]) customExit = String(rec.exits[idx]);
       }
       const entry = customEntry || emp.entry || '13:00';
       let exit = '';
@@ -447,18 +455,37 @@
       document.getElementById('state-banner').classList.add('hidden');
     }
 
+    // Fallback via REST API do Firebase Realtime Database caso o módulo SDK falhe ou demore
+    function getActiveReader() {
+      if (window.fbReader) return window.fbReader;
+      return {
+        async listSectors() {
+          const res = await fetch(`${FIREBASE_DB_URL}/sectors.json`);
+          if (!res.ok) throw new Error(`Falha HTTP ${res.status} ao consultar setores.`);
+          const val = await res.json();
+          if (!val || typeof val !== 'object') return [];
+          return Object.entries(val).map(([id, data]) => ({
+            id,
+            name: (data && data.name) ? String(data.name) : id
+          })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        },
+        async getSector(id) {
+          const res = await fetch(`${FIREBASE_DB_URL}/sectors/${encodeURIComponent(id)}.json`);
+          if (!res.ok) throw new Error(`Falha HTTP ${res.status} ao carregar o setor.`);
+          return await res.json();
+        }
+      };
+    }
+
     async function initPortal() {
-      if (!window.fbReader) {
-        setStatusBadge('⚠️ Sem conexão', 'error');
-        showBanner(`<div class="text-red-300 font-semibold mb-1">Erro ao conectar ao banco de dados</div><div class="text-xs text-gray-400">${escapeHtml(window.fbReaderError || 'Verifique sua conexão com a internet.')}</div>`);
-        return;
-      }
+      portalInitialized = true;
+      const reader = getActiveReader();
 
       setStatusBadge('⏳ Carregando...', 'loading');
       showBanner('Carregando setores disponíveis...');
 
       try {
-        sectorsList = await window.fbReader.listSectors();
+        sectorsList = await reader.listSectors();
         const sel = document.getElementById('sector-select');
         if (sectorsList.length === 0) {
           sel.innerHTML = '<option value="">Nenhum setor cadastrado</option>';
@@ -476,7 +503,77 @@
         await loadSector(initialId);
       } catch (err) {
         setStatusBadge('⚠️ Erro', 'error');
-        showBanner(`<div class="text-red-300 font-semibold mb-1">Não foi possível carregar as escalas</div><div class="text-xs text-gray-400">${escapeHtml(err.message || err)}</div>`);
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Não foi possível carregar as escalas</div><div class="text-xs text-gray-400">${escapeHtml(err && err.message ? err.message : err)}</div>`);
+      }
+    }
+
+    async function loadSector(id) {
+      if (!id) return;
+      const reader = getActiveReader();
+      currentSectorId = id;
+      setStatusBadge('⏳ Carregando...', 'loading');
+      showBanner('Carregando escala do setor...');
+
+      try {
+        const data = await reader.getSector(id);
+        if (!data || typeof data !== 'object') {
+          showBanner('Setor não encontrado no banco de dados.');
+          return;
+        }
+
+        sectorName = String(data.name || 'Setor').trim();
+        const cfg = data.config || {};
+        weeklyHours = [40, 42].includes(Number(cfg.weeklyHours)) ? Number(cfg.weeklyHours) : 42;
+        breakTime = cfg.breakTime || '02:00';
+
+        const parsedYear = Number(data.currentYear);
+        const parsedMonth = Number(data.currentMonth);
+        currentYear = Number.isInteger(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100 ? parsedYear : new Date().getFullYear();
+        currentMonth = Number.isInteger(parsedMonth) && parsedMonth >= 0 && parsedMonth <= 11 ? parsedMonth : new Date().getMonth();
+
+        let parsedRoster = [];
+        try {
+          if (typeof data.rosterJson === 'string') {
+            parsedRoster = JSON.parse(data.rosterJson);
+          } else if (Array.isArray(data.roster)) {
+            parsedRoster = data.roster;
+          } else if (data.roster && typeof data.roster === 'object') {
+            parsedRoster = Object.values(data.roster);
+          }
+        } catch (e) { parsedRoster = []; }
+
+        roster = Array.isArray(parsedRoster)
+          ? parsedRoster.filter(r => r && r.id && r.name).map(r => ({
+              id: String(r.id),
+              code: String(r.code || '').trim(),
+              name: String(r.name).trim(),
+              team: String(r.team || '').trim(),
+              post: String(r.post || '').trim(),
+              entry: String(r.entry || '13:00'),
+              vacationStart: typeof r.vacationStart === 'string' ? r.vacationStart : '',
+              vacationEnd: typeof r.vacationEnd === 'string' ? r.vacationEnd : ''
+            })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+          : [];
+
+        let parsedMonths = {};
+        try {
+          parsedMonths = typeof data.monthsJson === 'string' ? JSON.parse(data.monthsJson) : (data.months || {});
+        } catch (e) { parsedMonths = {}; }
+        monthsStore = (parsedMonths && typeof parsedMonths === 'object') ? parsedMonths : {};
+
+        document.getElementById('header-sector-name').textContent = `• ${sectorName}`;
+        setStatusBadge('☁️ Atualizado', 'ok');
+
+        // Seleciona o primeiro colaborador ou mantém o selecionado se ainda existir
+        if (!roster.some(e => e.id === selectedEmpId)) {
+          selectedEmpId = roster.length ? roster[0].id : '';
+        }
+
+        populateEmployeeSelect();
+        render();
+      } catch (err) {
+        setStatusBadge('⚠️ Erro', 'error');
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Erro ao abrir o setor</div><div class="text-xs text-gray-400">${escapeHtml(err && err.message ? err.message : err)}</div>`);
       }
     }
 
@@ -591,7 +688,11 @@
 
     function onEmployeeChange(id) {
       selectedEmpId = id;
-      render();
+      if (id && viewMode !== 'individual') {
+        setViewMode('individual');
+      } else {
+        render();
+      }
     }
 
     function stepMonth(delta) {
@@ -610,11 +711,11 @@
       document.getElementById('btn-mode-table').className = !isInd
         ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-neon text-black transition'
         : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white transition';
-      document.getElementById('employee-select-wrap').classList.toggle('opacity-40', !isInd);
       render();
     }
 
     function openEmployeeFromTable(empId) {
+      if (!empId) return;
       selectedEmpId = empId;
       populateEmployeeSelect();
       setViewMode('individual');
@@ -625,34 +726,39 @@
     // RENDERIZAÇÃO (INDIVIDUAL E TABELA SIMPLIFICADA)
     // =========================================================================
     function render() {
-      periodDays = buildPeriodDays(currentYear, currentMonth);
-      document.getElementById('month-label').textContent = `${MONTH_NAMES[currentMonth]} ${currentYear}`;
+      try {
+        periodDays = buildPeriodDays(currentYear, currentMonth);
+        document.getElementById('month-label').textContent = `${MONTH_NAMES[currentMonth]} ${currentYear}`;
 
-      if (!currentSectorId) return;
+        if (!currentSectorId) return;
 
-      if (roster.length === 0) {
-        showBanner('Nenhum colaborador cadastrado neste setor.');
-        return;
-      }
+        if (roster.length === 0) {
+          showBanner('Nenhum colaborador cadastrado neste setor.');
+          return;
+        }
 
-      const filtered = getFilteredRoster();
-      if (filtered.length === 0) {
-        showBanner('Nenhum colaborador encontrado com essa busca.');
-        return;
-      }
+        const filtered = getFilteredRoster();
+        if (filtered.length === 0) {
+          showBanner('Nenhum colaborador encontrado com essa busca.');
+          return;
+        }
 
-      hideBanner();
+        hideBanner();
 
-      if (viewMode === 'individual') {
-        document.getElementById('view-individual').classList.remove('hidden');
-        document.getElementById('view-table').classList.add('hidden');
-        const emp = filtered.find(e => e.id === selectedEmpId) || filtered[0];
-        selectedEmpId = emp.id;
-        renderIndividualView(emp);
-      } else {
-        document.getElementById('view-individual').classList.add('hidden');
-        document.getElementById('view-table').classList.remove('hidden');
-        renderSimpleTableView(filtered);
+        if (viewMode === 'individual') {
+          document.getElementById('view-individual').classList.remove('hidden');
+          document.getElementById('view-table').classList.add('hidden');
+          const emp = filtered.find(e => e.id === selectedEmpId) || filtered[0];
+          selectedEmpId = emp.id;
+          renderIndividualView(emp);
+        } else {
+          document.getElementById('view-individual').classList.add('hidden');
+          document.getElementById('view-table').classList.remove('hidden');
+          renderSimpleTableView(filtered);
+        }
+      } catch (err) {
+        setStatusBadge('⚠️ Erro', 'error');
+        showBanner(`<div class="text-red-300 font-semibold mb-1">Erro ao exibir a escala</div><div class="text-xs text-gray-400">${escapeHtml(err && err.message ? err.message : err)}</div>`);
       }
     }
 
@@ -800,7 +906,7 @@
         }).join('');
 
         return `<tr class="hover:bg-white/[0.03] border-b border-white/5">
-          <td onclick="openEmployeeFromTable('${escapeHtml(emp.id)}')" title="Clique para ver o calendário individual de ${escapeHtml(emp.name)}"
+          <td data-emp-id="${escapeHtml(emp.id)}" onclick="openEmployeeFromTable(this.dataset.empId)" title="Clique para ver o calendário individual de ${escapeHtml(emp.name)}"
             class="sticky-name px-3 py-2 border-r border-white/10 font-medium text-white cursor-pointer hover:text-neon min-w-[180px] max-w-[220px]">
             <div class="truncate">
               ${emp.code ? `<span class="text-[10px] text-gray-500 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
@@ -813,12 +919,16 @@
       document.getElementById('simple-body').innerHTML = bodyHtml;
     }
 
-    // Inicialização sincronizada com o módulo Firebase
+    // Inicialização sincronizada com o módulo Firebase + fallback automático caso o SDK não carregue
     window.onReaderReady = function () {
-      initPortal();
+      if (!portalInitialized) initPortal();
     };
     if (window.fbReaderReady || window.fbReaderError) {
       window.onReaderReady();
+    } else {
+      setTimeout(() => {
+        if (!portalInitialized) initPortal();
+      }, 2500);
     }
   </script>
 </body>
