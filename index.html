@@ -27,9 +27,6 @@
       font-family: Inter, system-ui, -apple-system, sans-serif;
     }
 
-    .day-cell { min-width: 52px; cursor: pointer; user-select: none; transition: transform 0.08s ease; position: relative; }
-    .day-cell:hover { transform: scale(1.05); z-index: 5; }
-
     /* Códigos de status */
     .code-T       { background: rgba(255,255,255,0.06); color: #E5E7EB; border: 1px solid rgba(255,255,255,0.08); }
     .code-MP      { background: rgba(20,184,166,0.20); color: #5EEAD4; border: 1px solid rgba(20,184,166,0.50); }
@@ -41,22 +38,53 @@
     .code-FR      { background: rgba(236,72,153,0.22); color: #FBCFE8; border: 1px solid rgba(236,72,153,0.60); }
     .code-EMPTY   { background: rgba(255,255,255,0.02); color: #6B7280; border: 1px dashed rgba(255,255,255,0.12); }
 
-    /* Infrações: vermelho = regra 5x2 | laranja = interjornada (< 11h) */
-    .infraction-cell { outline: 2px solid #EF4444 !important; background: rgba(239,68,68,0.24) !important; color: #FCA5A5 !important; }
-    .interjornada-cell { outline: 2px solid #F97316 !important; background: rgba(249,115,22,0.24) !important; color: #FDBA74 !important; }
-    .both-infraction-cell { outline: 2px solid #F97316 !important; box-shadow: 0 0 0 2px #EF4444; background: rgba(239,68,68,0.26) !important; color: #FED7AA !important; }
+    .interjornada-cell    { box-shadow: inset 0 0 0 1.5px #FB923C; background: rgba(234,88,12,0.28) !important; color: #FFEDD5 !important; }
+    .infraction-cell      { box-shadow: inset 0 0 0 1.5px #F87171; background: rgba(220,38,38,0.28) !important; color: #FEE2E2 !important; }
+    .both-infraction-cell { box-shadow: inset 0 0 0 1.5px #FB923C, 0 0 0 1px #EF4444; background: rgba(185,28,28,0.35) !important; color: #FEF2F2 !important; }
 
-    /* Destaque ao clicar no erro para ir direto à célula */
     @keyframes jumpPulse {
-      0%   { box-shadow: 0 0 0 0 rgba(156,255,0,0.95); transform: scale(1.06); }
-      50%  { box-shadow: 0 0 0 10px rgba(156,255,0,0.0); transform: scale(1.08); }
-      100% { box-shadow: 0 0 0 0 rgba(156,255,0,0.0); transform: scale(1); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(156,255,0,0.85); }
+      50%      { box-shadow: 0 0 0 8px rgba(156,255,0,0); }
     }
+
+    .day-cell { min-width: 52px; cursor: pointer; user-select: none; position: relative; }
+    @media (hover: hover) {
+      .day-cell { transition: transform 0.08s ease; }
+      .day-cell:hover { transform: scale(1.05); z-index: 5; }
+    }
+
+    /* Deslize lateral 100% nativo e fluido no celular (zero reflow durante o scroll) */
+    .schedule-scroll {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      touch-action: pan-x pan-y;
+    }
+    .schedule-table { contain: layout style; }
     .jump-highlight { animation: jumpPulse 0.85s ease-out 2; z-index: 20 !important; outline: 2px solid #9CFF00 !important; }
 
     .outside-month { opacity: 0.48; }
-    .sticky-col   { position: sticky; left: 0; background: #111118; z-index: 10; width: 235px; min-width: 235px; max-width: 235px; }
-    .sticky-col-2 { position: sticky; left: 235px; background: #111118; z-index: 10; width: 92px; min-width: 92px; max-width: 92px; }
+    .check-col    { position: sticky; left: 0; background: #111118; z-index: 10; width: 32px; min-width: 32px; max-width: 32px; }
+    .sticky-col   { position: sticky; left: 32px; background: #111118; z-index: 10; width: 170px; min-width: 170px; max-width: 170px; }
+    .post-col     { position: sticky; left: 202px; background: #111118; z-index: 10; width: 96px; min-width: 96px; max-width: 96px; }
+    .sticky-col-2 { position: sticky; left: 298px; background: #111118; z-index: 10; width: 84px; min-width: 84px; max-width: 84px; }
+
+    @media (max-width: 768px) {
+      /* No celular, somente o Nome fica fixo; checkbox, posto e equipe deslizam naturalmente sem reflow */
+      .check-col, .post-col, .sticky-col-2 {
+        position: static !important;
+        left: auto !important;
+        z-index: auto !important;
+      }
+      .sticky-col {
+        position: sticky;
+        left: 0;
+        z-index: 12;
+        width: 122px;
+        min-width: 122px;
+        max-width: 122px;
+        box-shadow: 4px 0 12px rgba(0, 0, 0, 0.45);
+      }
+    }
 
     ::-webkit-scrollbar { height: 8px; width: 8px; }
     ::-webkit-scrollbar-track { background: #111118; }
@@ -75,7 +103,7 @@
       body { background: #fff !important; color: #000 !important; }
       .no-print, .popover-panel { display: none !important; }
       .print-card { background: #fff !important; border: 1px solid #d1d5db !important; color: #000 !important; }
-      .sticky-col, .sticky-col-2 { position: static !important; background: #fff !important; color: #000 !important; }
+      .check-col, .sticky-col, .post-col, .sticky-col-2 { position: static !important; background: #fff !important; color: #000 !important; box-shadow: none !important; }
       .code-T { background: #f3f4f6 !important; color: #111 !important; border-color: #d1d5db !important; }
       .code-MP { background: #ccfbf1 !important; color: #115e59 !important; }
       .code-DSR { background: #dcfce7 !important; color: #166534 !important; }
@@ -244,8 +272,8 @@
 
       <!-- Tabela Principal -->
       <div class="bg-surface print-card border border-white/[0.08] rounded-xl overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs border-collapse">
+        <div id="schedule-scroll" class="schedule-scroll overflow-x-auto">
+          <table class="schedule-table w-full text-xs border-collapse">
             <thead id="schedule-head"></thead>
             <tbody id="schedule-body"></tbody>
             <tfoot id="schedule-foot"></tfoot>
@@ -320,6 +348,7 @@
       <button onclick="selectCellCode('BH')"  class="px-2 py-1.5 rounded-lg text-xs font-semibold code-BH hover:brightness-125 text-left">BH • Folga BH</button>
       <button onclick="selectCellCode('A')"   class="px-2 py-1.5 rounded-lg text-xs font-semibold code-A hover:brightness-125 text-left">A • Atestado</button>
     </div>
+    <button onclick="openEmployeeVacationFromCell()" class="w-full mt-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold code-FR hover:brightness-125 text-left">🏖 Férias • Programar período</button>
     <button onclick="selectCellCode('')" class="w-full mt-1.5 px-2 py-1 rounded-lg text-[11px] code-EMPTY hover:brightness-125">Limpar dia (Em espera)</button>
 
     <div class="border-t border-white/10 mt-2.5 pt-2.5 space-y-2">
@@ -490,12 +519,12 @@
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-[10px] text-gray-400 font-semibold mb-1 uppercase">Início (De)</label>
-            <input id="emp-vac-start" type="date" onchange="onVacationStartChange()"
+            <input id="emp-vac-start" type="date" oninput="onVacationStartChange()" onchange="onVacationStartChange()"
               class="w-full bg-surface border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-pink-400 focus:outline-none" />
           </div>
           <div>
             <label class="block text-[10px] text-gray-400 font-semibold mb-1 uppercase">Término (Até)</label>
-            <input id="emp-vac-end" type="date" onchange="updateEmployeeVacSummary()"
+            <input id="emp-vac-end" type="date" oninput="updateEmployeeVacSummary()" onchange="updateEmployeeVacSummary()"
               class="w-full bg-surface border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-pink-400 focus:outline-none" />
           </div>
         </div>
@@ -1721,18 +1750,16 @@
       const allVisChecked = visibleIndices.length > 0 && visibleIndices.every(i => selectedIds.has(roster[i].id));
 
       let headTop = `<tr>
-        <th rowspan="2" class="sticky-col text-left px-2.5 py-2 border-b border-r border-white/10">
-          <div class="flex items-center justify-between gap-1.5">
-            <div class="inline-flex items-center gap-2 min-w-0">
-              <input type="checkbox" ${allVisChecked ? 'checked' : ''} onchange="toggleSelectAllVisible(this.checked)" class="accent-[#9CFF00] rounded cursor-pointer shrink-0" />
-              <button type="button" onclick="toggleSort('name')" title="Classificar por nome" class="inline-flex items-center hover:text-neon transition">
-                <span>Colaborador</span>${sortIndicator('name')}
-              </button>
-            </div>
-            <button type="button" onclick="toggleSort('post')" title="Classificar por posto" class="inline-flex items-center text-[10px] text-sky-300 hover:text-neon transition shrink-0">
-              <span>Posto</span>${sortIndicator('post')}
-            </button>
-          </div>
+        <th rowspan="2" class="check-col text-center px-1 py-2 border-b border-white/10">
+          <input type="checkbox" ${allVisChecked ? 'checked' : ''} onchange="toggleSelectAllVisible(this.checked)" class="accent-[#9CFF00] rounded cursor-pointer" />
+        </th>
+        <th rowspan="2" class="sticky-col text-left px-2 py-2 border-b border-r border-white/10">
+          <button type="button" onclick="toggleSort('name')" title="Classificar por nome" class="inline-flex items-center hover:text-neon transition truncate">
+            <span>Colaborador</span>${sortIndicator('name')}
+          </button>
+        </th>
+        <th rowspan="2" onclick="toggleSort('post')" title="Classificar por posto" class="post-col px-2 py-2 border-b border-r border-white/10 text-left text-[11px] text-sky-300 cursor-pointer hover:text-neon select-none transition">
+          Posto${sortIndicator('post')}
         </th>
         <th rowspan="2" onclick="toggleSort('team')" title="Classificar por equipe" class="sticky-col-2 px-1.5 py-2 border-b border-r border-white/10 text-center cursor-pointer hover:text-neon select-none transition">
           Equipe${sortIndicator('team')}
@@ -1770,7 +1797,7 @@
         const msg = roster.length === 0
           ? 'Nenhum colaborador cadastrado neste setor. Clique em <strong>+ Colaborador</strong> para começar.'
           : 'Nenhum colaborador encontrado com os filtros atuais.';
-        bodyHTML = `<tr><td colspan="${periodDays.length + 6}" class="py-10 text-center text-gray-400 text-xs">${msg}</td></tr>`;
+        bodyHTML = `<tr><td colspan="${periodDays.length + 8}" class="py-10 text-center text-gray-400 text-xs">${msg}</td></tr>`;
       } else {
         visibleIndices.forEach(eIdx => {
           const emp = roster[eIdx];
@@ -1782,18 +1809,16 @@
           const hasRule = [...ruleBadCells].some(k => k.startsWith(`${eIdx}-`));
 
           bodyHTML += `<tr class="hover:bg-white/[0.03] border-b border-white/5">
-            <td class="sticky-col px-2.5 py-1.5 border-r border-white/10">
-              <div class="flex items-center gap-2">
-                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleSelectEmployee('${escapeHtml(emp.id)}', this.checked)" class="accent-[#9CFF00] rounded cursor-pointer shrink-0" />
-                <div onclick="openEmployeeModal(${eIdx})" title="Clique para editar colaborador, posto ou férias" class="min-w-0 flex-1 cursor-pointer group">
-                  <div class="flex items-center justify-between gap-1.5">
-                    <div class="text-xs font-medium text-white group-hover:text-neon truncate">
-                      ${st.waiting ? '<span title="Em espera neste mês" class="mr-1">⚠️</span>' : ''}${emp.code ? `<span class="text-[10px] text-gray-400 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
-                    </div>
-                    ${emp.post ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-semibold text-sky-300 max-w-[88px] truncate" title="${escapeHtml(emp.post)}">${escapeHtml(emp.post)}</span>` : ''}
-                  </div>
-                </div>
+            <td class="check-col text-center px-1 py-1.5">
+              <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleSelectEmployee('${escapeHtml(emp.id)}', this.checked)" class="accent-[#9CFF00] rounded cursor-pointer" />
+            </td>
+            <td onclick="openEmployeeModal(${eIdx})" title="Clique para editar colaborador, posto ou férias" class="sticky-col px-2 py-1.5 border-r border-white/10 cursor-pointer group">
+              <div class="text-xs font-medium text-white group-hover:text-neon truncate">
+                ${st.waiting ? '<span title="Em espera neste mês" class="mr-1">⚠️</span>' : ''}${emp.code ? `<span class="hidden md:inline text-[10px] text-gray-400 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
               </div>
+            </td>
+            <td onclick="openEmployeeModal(${eIdx})" title="${escapeHtml(emp.post || 'Clique para definir posto')}" class="post-col px-2 py-1.5 border-r border-white/10 cursor-pointer">
+              ${emp.post ? `<span class="inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-semibold text-sky-300 max-w-[82px] truncate align-middle">${escapeHtml(emp.post)}</span>` : '<span class="text-[10px] text-gray-600">—</span>'}
             </td>
             <td class="sticky-col-2 text-center px-1.5 py-1.5 border-r border-white/10">
               <select onchange="updateEmployeeTeam(${eIdx}, this.value)" class="w-full bg-card border ${tStyle.border} ${tStyle.text} rounded-lg px-1.5 py-1 text-[11px] font-bold cursor-pointer truncate">
@@ -1864,7 +1889,10 @@
 
       // Rodapé (Cobertura Diária)
       let footHTML = `<tr class="bg-card font-bold text-[11px]">
-        <td colspan="2" class="sticky-col px-3 py-2 border-r border-white/10 text-neon">Trabalhando (T/MP)</td>`;
+        <td class="check-col bg-card"></td>
+        <td class="sticky-col bg-card px-2 py-2 border-r border-white/10 text-neon truncate">Trabalhando</td>
+        <td class="post-col bg-card border-r border-white/10"></td>
+        <td class="sticky-col-2 bg-card border-r border-white/10 text-center text-[10px] text-gray-400">T / MP</td>`;
       dailyT.forEach((cnt, pi) => {
         const dObj = periodDays[pi];
         const low = dObj.inCurrentMonth && minCoverage > 0 && cnt < minCoverage && rowStats.some(r => !r.waiting);
@@ -1874,7 +1902,10 @@
       footHTML += `<td colspan="4" class="text-center text-gray-400 text-[10px]">Mín.: ${minCoverage}/dia</td></tr>`;
 
       footHTML += `<tr class="bg-card/70 text-[10px] text-gray-400">
-        <td colspan="2" class="sticky-col px-3 py-1.5 border-r border-white/10">De folga (DSR/FER/BH)</td>`;
+        <td class="check-col bg-card"></td>
+        <td class="sticky-col bg-card px-2 py-1.5 border-r border-white/10 truncate">De folga</td>
+        <td class="post-col bg-card border-r border-white/10"></td>
+        <td class="sticky-col-2 bg-card border-r border-white/10 text-center">DSR/FER</td>`;
       dailyOff.forEach((cnt, pi) => {
         footHTML += `<td class="text-center py-1.5 border-r border-white/5 ${periodDays[pi].inCurrentMonth ? '' : 'outside-month'}">${cnt}</td>`;
       });
@@ -2089,11 +2120,27 @@
       render();
     }
 
+    function openEmployeeVacationFromCell() {
+      if (!activePopover) return;
+      const { empIdx, periodIdx } = activePopover;
+      const clickedIso = periodDays[periodIdx] ? periodDays[periodIdx].iso : '';
+      closeAllPopovers();
+      openEmployeeModal(empIdx);
+      const startInp = document.getElementById('emp-vac-start');
+      const endInp = document.getElementById('emp-vac-end');
+      if (clickedIso && !startInp.value) {
+        startInp.value = clickedIso;
+        endInp.value = addDaysIso(clickedIso, 29);
+        updateEmployeeVacSummary();
+      }
+      setTimeout(() => startInp.focus(), 60);
+    }
+
     function commitDayEntry(raw, close = false) {
       if (!activePopover) return;
-      const t = normalizeTime(raw);
-      if (!t) { showToast('Horário inválido. Use HH:MM.', 'warn'); return; }
       const { empIdx, periodIdx } = activePopover;
+      const t = normalizeTime(raw);
+      if (!t) { showToast('Entrada inválida. Use HH:MM.', 'warn'); return; }
       const cur = getCellInfo(roster[empIdx], periodDays[periodIdx]);
       setCellValue(roster[empIdx], periodDays[periodIdx], {
         code: isWorkCode(cur.code) ? cur.code : 'T',
@@ -2272,18 +2319,19 @@
     }
 
     function onVacationStartChange() {
-      const start = document.getElementById('emp-vac-start').value;
-      if (start) {
+      const start = String(document.getElementById('emp-vac-start').value || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(start)) {
         document.getElementById('emp-vac-end').value = addDaysIso(start, 29); // 30 dias gozados
       }
       updateEmployeeVacSummary();
     }
 
     function applyVacationDays(days) {
-      const start = document.getElementById('emp-vac-start').value;
-      if (!start) {
-        showToast('Selecione primeiro a data de início das férias.', 'warn');
-        return;
+      const startInp = document.getElementById('emp-vac-start');
+      let start = String(startInp.value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+        start = toIsoDate(currentYear, currentMonth, 1);
+        startInp.value = start;
       }
       document.getElementById('emp-vac-end').value = addDaysIso(start, days - 1);
       updateEmployeeVacSummary();
@@ -2322,19 +2370,28 @@
       const team = document.getElementById('emp-team').value || teams[0];
       const post = document.getElementById('emp-post').value || '';
       const entry = normalizeTime(document.getElementById('emp-entry').value);
-      const vacStart = document.getElementById('emp-vac-start').value;
-      const vacEnd = document.getElementById('emp-vac-end').value;
+      const vacStart = String(document.getElementById('emp-vac-start').value || '').trim();
+      let vacEnd = String(document.getElementById('emp-vac-end').value || '').trim();
 
       if (!name) { showToast('Informe o nome do colaborador.', 'warn'); return; }
       if (!entry) { showToast('Horário de entrada inválido (use HH:MM).', 'warn'); return; }
+
+      // Se informou apenas a data de início, completa automaticamente para 30 dias gozados
+      if (/^\d{4}-\d{2}-\d{2}$/.test(vacStart) && !vacEnd) {
+        vacEnd = addDaysIso(vacStart, 29);
+      }
+
       if ((vacStart && !vacEnd) || (!vacStart && vacEnd) || (vacStart && vacEnd && vacEnd < vacStart)) {
         showToast('Verifique as datas de início e término das férias.', 'warn');
         return;
       }
 
-      if (editingEmpIdx !== null && roster[editingEmpIdx]) {
+      const isEdit = editingEmpIdx !== null && Boolean(roster[editingEmpIdx]);
+      const prevVacStart = isEdit ? (roster[editingEmpIdx].vacationStart || '') : '';
+      const prevVacEnd = isEdit ? (roster[editingEmpIdx].vacationEnd || '') : '';
+
+      if (isEdit) {
         Object.assign(roster[editingEmpIdx], { code, name, team, post, entry, vacationStart: vacStart, vacationEnd: vacEnd });
-        showToast(`Colaborador "${name}" atualizado.`, 'ok');
       } else {
         const nextNum = roster.reduce((mx, e) => Math.max(mx, parseInt(String(e.id).replace(/\D/g, ''), 10) || 0), 0) + 1;
         const emp = {
@@ -2346,12 +2403,28 @@
         roster.push(emp);
         // Aplica escala padrão SOMENTE no mês atual (não preenche meses passados nem futuros)
         applyDefaultScheduleForSingleMonth(emp, currentYear, currentMonth);
-        showToast(`Colaborador "${name}" adicionado ao mês atual.`, 'ok');
       }
 
-      scheduleSave();
+      // Se programou férias fora do mês exibido na tela, navega automaticamente para o mês de início das férias
+      const vacChanged = vacStart && vacEnd && (vacStart !== prevVacStart || vacEnd !== prevVacEnd);
+      if (vacChanged) {
+        const monthFirstIso = toIsoDate(currentYear, currentMonth, 1);
+        const monthLastIso = toIsoDate(currentYear, currentMonth, getDaysInMonth(currentYear, currentMonth));
+        const overlapsCurrent = !(vacEnd < monthFirstIso || vacStart > monthLastIso);
+        if (!overlapsCurrent) {
+          const [vy, vm] = vacStart.split('-').map(Number);
+          currentYear = vy;
+          currentMonth = vm - 1;
+          if (sortKey && sortKey.startsWith('day-')) sortKey = null;
+        }
+        showToast(`Férias de ${formatIsoBR(vacStart)} a ${formatIsoBR(vacEnd)} aplicadas para "${name}".`, 'ok');
+      } else {
+        showToast(isEdit ? `Colaborador "${name}" atualizado.` : `Colaborador "${name}" adicionado ao mês atual.`, 'ok');
+      }
+
       closeEmployeeModal();
       render();
+      syncNow(true);
     }
 
     function confirmDeleteEditingEmployee() {
