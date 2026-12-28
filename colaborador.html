@@ -39,8 +39,35 @@
     .code-EMPTY   { background: rgba(255,255,255,0.02); color: #6B7280; border: 1px dashed rgba(255,255,255,0.12); }
 
     .outside-month { opacity: 0.48; }
-    .sticky-name { position: sticky; left: 0; background: #111118; z-index: 10; }
+    .sticky-name { position: sticky; left: 0; background: #111118; z-index: 10; width: 175px; min-width: 175px; max-width: 175px; }
+    .post-col    { position: sticky; left: 175px; background: #111118; z-index: 10; width: 100px; min-width: 100px; max-width: 100px; }
     .day-cell { min-width: 50px; user-select: none; }
+
+    /* Deslize lateral 100% nativo e fluido no celular (zero reflow durante o scroll) */
+    .schedule-scroll {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      touch-action: pan-x pan-y;
+    }
+    .schedule-table { contain: layout style; }
+
+    @media (max-width: 768px) {
+      /* No celular, somente o Nome fica fixo; a coluna Posto desliza suavemente para fora da tela */
+      .sticky-name {
+        position: sticky;
+        left: 0;
+        z-index: 12;
+        width: 122px;
+        min-width: 122px;
+        max-width: 122px;
+        box-shadow: 4px 0 12px rgba(0, 0, 0, 0.45);
+      }
+      .post-col {
+        position: static !important;
+        left: auto !important;
+        z-index: auto !important;
+      }
+    }
 
     .today-ring { box-shadow: inset 0 0 0 1.5px #9CFF00; }
 
@@ -52,7 +79,7 @@
       body { background: #fff !important; color: #000 !important; }
       .no-print { display: none !important; }
       .print-card { background: #fff !important; border: 1px solid #d1d5db !important; color: #000 !important; }
-      .sticky-name { position: static !important; background: #fff !important; color: #000 !important; }
+      .sticky-name, .post-col { position: static !important; background: #fff !important; color: #000 !important; box-shadow: none !important; }
       .code-T { background: #f3f4f6 !important; color: #111 !important; border-color: #d1d5db !important; }
       .code-MP { background: #ccfbf1 !important; color: #115e59 !important; }
       .code-DSR { background: #dcfce7 !important; color: #166534 !important; }
@@ -198,8 +225,8 @@
     <!-- MODO 2: TABELA SIMPLIFICADA (SOMENTE NOMES E DIAS — SOMENTE LEITURA) -->
     <section id="view-table" class="hidden">
       <div class="bg-surface print-card border border-white/10 rounded-2xl overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs border-collapse">
+        <div id="simple-table-scroll" class="schedule-scroll overflow-x-auto">
+          <table class="schedule-table w-full text-xs border-collapse">
             <thead id="simple-head"></thead>
             <tbody id="simple-body"></tbody>
           </table>
@@ -420,7 +447,7 @@
         const { code } = getDayDataForEmployee(emp, periodDays[i]);
         if (code === 'FR') continue;
         hasNonVac = true;
-        if (code !== '') { hasScheduled = true; break; }
+        if (code !== '' && code !== 'FER') { hasScheduled = true; break; }
       }
       return hasNonVac && !hasScheduled;
     }
@@ -864,15 +891,13 @@
 
       // Cabeçalho: Nome + Posto e Dias (todos clicáveis para classificação)
       let headTop = `<tr>
-        <th rowspan="2" class="sticky-name text-left px-3 py-2 border-b border-r border-white/10 min-w-[205px] max-w-[260px] text-gray-200">
-          <div class="flex items-center justify-between gap-2">
-            <button type="button" onclick="toggleTableSort('name')" title="Classificar por nome" class="inline-flex items-center hover:text-neon transition">
-              <span>Colaborador</span>${tableSortIndicator('name')}
-            </button>
-            <button type="button" onclick="toggleTableSort('post')" title="Classificar por posto" class="inline-flex items-center text-[10px] text-sky-300 hover:text-neon transition">
-              <span>Posto</span>${tableSortIndicator('post')}
-            </button>
-          </div>
+        <th rowspan="2" class="sticky-name text-left px-2.5 py-2 border-b border-r border-white/10 text-gray-200">
+          <button type="button" onclick="toggleTableSort('name')" title="Classificar por nome" class="inline-flex items-center hover:text-neon transition truncate">
+            <span>Colaborador</span>${tableSortIndicator('name')}
+          </button>
+        </th>
+        <th rowspan="2" onclick="toggleTableSort('post')" title="Classificar por posto" class="post-col text-left px-2 py-2 border-b border-r border-white/10 text-[11px] text-sky-300 cursor-pointer hover:text-neon select-none transition">
+          Posto${tableSortIndicator('post')}
         </th>`;
       for (let w = 0; w < numWeeks; w++) {
         headTop += `<th colspan="7" class="py-1.5 border-b border-r border-white/10 text-center text-[11px] font-bold ${w % 2 === 0 ? 'text-neon' : 'text-purple-300'}">SEM ${w + 1}</th>`;
@@ -884,11 +909,17 @@
         const isSun = dObj.dow === 0;
         const isSat = dObj.dow === 6;
         const isToday = dObj.iso === todayIso;
+        const hol = getHolidayByIso(dObj.iso);
         const dayKey = `day-${pi}`;
         const isSortedDay = tableSortKey === dayKey;
-        const bgCls = isSun ? 'bg-purple/25 text-purple-200 font-bold' : (isSat ? 'bg-white/[0.04] text-gray-200' : '');
-        headDays += `<th onclick="toggleTableSort('${dayKey}')" title="Clique para classificar por ${dObj.shortDate} (${DAY_NAMES[dObj.dow]})" class="py-1.5 border-b border-r border-white/10 cursor-pointer hover:text-neon select-none transition ${bgCls} ${dObj.inCurrentMonth ? '' : 'outside-month'} ${isToday ? 'today-ring' : ''} ${isSortedDay ? 'ring-1 ring-inset ring-neon/70' : ''}">
-          ${DAY_NAMES[dObj.dow]}${tableSortIndicator(dayKey, true)}<br><span class="text-white/90">${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span>
+        const bgCls = hol
+          ? 'bg-sky-500/25 text-sky-200 font-bold'
+          : (isSun ? 'bg-purple/25 text-purple-200 font-bold' : (isSat ? 'bg-white/[0.04] text-gray-200' : ''));
+        const tipText = hol
+          ? `Feriado${hol.name ? ': ' + hol.name : ''} • Clique para classificar este dia`
+          : `Clique para classificar por ${dObj.shortDate} (${DAY_NAMES[dObj.dow]})`;
+        headDays += `<th onclick="toggleTableSort('${dayKey}')" title="${escapeHtml(tipText)}" class="py-1.5 border-b border-r border-white/10 cursor-pointer hover:text-neon select-none transition ${bgCls} ${dObj.inCurrentMonth ? '' : 'outside-month'} ${isToday ? 'today-ring' : ''} ${isSortedDay ? 'ring-1 ring-inset ring-neon/70' : ''}">
+          ${DAY_NAMES[dObj.dow]}${tableSortIndicator(dayKey, true)}<br><span class="text-white/90">${dObj.inCurrentMonth ? dObj.day : dObj.shortDate}</span>${hol ? '<div class="text-[8px] text-sky-300 leading-none mt-0.5">FER</div>' : ''}
         </th>`;
       });
       headDays += '</tr>';
@@ -929,13 +960,14 @@
 
         return `<tr class="hover:bg-white/[0.03] border-b border-white/5">
           <td data-emp-id="${escapeHtml(emp.id)}" onclick="openEmployeeFromTable(this.dataset.empId)" title="Clique para ver o calendário individual de ${escapeHtml(emp.name)}"
-            class="sticky-name px-3 py-2 border-r border-white/10 font-medium text-white cursor-pointer hover:text-neon min-w-[205px] max-w-[260px]">
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate">
-                ${emp.code ? `<span class="text-[10px] text-gray-500 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
-              </span>
-              ${emp.post ? `<span class="shrink-0 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-semibold text-sky-300 max-w-[92px] truncate" title="${escapeHtml(emp.post)}">${escapeHtml(emp.post)}</span>` : ''}
+            class="sticky-name px-2.5 py-2 border-r border-white/10 font-medium text-white cursor-pointer hover:text-neon">
+            <div class="truncate">
+              ${emp.code ? `<span class="hidden md:inline text-[10px] text-gray-500 mr-1">${escapeHtml(emp.code)}</span>` : ''}${escapeHtml(emp.name)}
             </div>
+          </td>
+          <td data-emp-id="${escapeHtml(emp.id)}" onclick="openEmployeeFromTable(this.dataset.empId)" title="${escapeHtml(emp.post || emp.name)}"
+            class="post-col px-2 py-2 border-r border-white/10 cursor-pointer">
+            ${emp.post ? `<span class="inline-block px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-[10px] font-semibold text-sky-300 max-w-[84px] truncate align-middle">${escapeHtml(emp.post)}</span>` : '<span class="text-[10px] text-gray-600">—</span>'}
           </td>
           ${cells}
         </tr>`;
